@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WebCraft — Website Builder</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+    ::-webkit-scrollbar{width:5px;height:5px}
+    ::-webkit-scrollbar-track{background:#0a0a17}
+    ::-webkit-scrollbar-thumb{background:#2d2d5a;border-radius:3px}
+    .comp-wrap{position:relative;cursor:pointer}
+    .comp-wrap:hover{outline:2px dashed #6366f1}
+    .comp-wrap.selected{outline:2px solid #6366f1}
+    .comp-actions{display:none;position:absolute;top:0;right:0;z-index:200;background:#6366f1;border-radius:0 0 0 8px;padding:3px 5px;gap:2px;align-items:center}
+    .comp-wrap:hover .comp-actions,.comp-wrap.selected .comp-actions{display:flex}
+    .comp-actions button{background:none;border:none;color:white;cursor:pointer;padding:3px 5px;font-size:14px;line-height:1;border-radius:4px;transition:background 0.1s}
+    .comp-actions button:hover{background:rgba(255,255,255,0.2)}
+    .drag-hdl{display:none;position:absolute;top:50%;left:-1px;transform:translateY(-50%);background:#6366f1;color:white;padding:6px 5px;cursor:grab;border-radius:0 6px 6px 0;z-index:200;font-size:14px;line-height:1;user-select:none}
+    .comp-wrap:hover .drag-hdl,.comp-wrap.selected .drag-hdl{display:flex;align-items:center}
+    .edit-mode .comp-content *{pointer-events:none}
+    .edit-mode .comp-wrap{pointer-events:auto}
+    .preview-mode .comp-actions,.preview-mode .drag-hdl{display:none!important}
+    .preview-mode .comp-wrap{outline:none!important;cursor:default}
+    .preview-mode .comp-content *{pointer-events:auto}
+    .sortable-ghost{opacity:0.3;background:rgba(99,102,241,0.08)!important}
+    .block-item{cursor:pointer;padding:7px 10px;border-radius:7px;background:#161630;border:1px solid #222244;display:flex;align-items:center;gap:8px;transition:all 0.15s;user-select:none}
+    .block-item:hover{background:#1e1e40;border-color:#6366f1;transform:translateX(2px)}
+    .prop-label{font-size:10px;color:#6b7280;text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;font-weight:600}
+    .prop-input{width:100%;background:#111128;border:1px solid #222244;border-radius:6px;color:#e2e8f0;padding:6px 9px;font-size:13px;outline:none;transition:border-color 0.15s}
+    .prop-input:focus{border-color:#6366f1}
+    .prop-textarea{resize:vertical;min-height:64px}
+    .CodeMirror{height:100%;font-size:13px;font-family:'Fira Code',monospace}
+    #canvas-wrap{transition:width 0.3s}
+    .empty-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:420px;border:2px dashed #1e1e40;border-radius:14px;margin:32px;color:#374151;transition:all 0.2s}
+    .empty-zone.dragover{border-color:#6366f1;background:rgba(99,102,241,0.04)}
+    .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1e1e40;border:1px solid #6366f1;color:#e2e8f0;padding:10px 20px;border-radius:10px;font-size:13px;z-index:9999;opacity:0;transition:opacity 0.3s;pointer-events:none}
+    .toast.show{opacity:1}
+    select.prop-input option{background:#111128}
+  </style>
+</head>
+<body class="bg-[#080815] text-white" style="height:100vh;display:flex;flex-direction:column;overflow:hidden">
+
+<!-- ===== TOPBAR ===== -->
+<div style="display:flex;align-items:center;justify-content:space-between;padding:0 16px;height:48px;background:#0a0a17;border-bottom:1px solid #161630;flex-shrink:0;z-index:100">
+  <!-- Left -->
+  <div style="display:flex;align-items:center;gap:10px">
+    <div style="display:flex;align-items:center;gap:8px">
+      <div style="width:28px;height:28px;background:linear-gradient(135deg,#6366f1,#8b5cf6);border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px">W</div>
+      <span style="font-weight:700;font-size:15px;letter-spacing:-.3px">WebCraft</span>
+    </div>
+    <div style="width:1px;height:20px;background:#1e1e3a"></div>
+    <button id="btn-undo" onclick="undo()" title="Undo (Ctrl+Z)" style="background:none;border:none;color:#9ca3af;cursor:pointer;padding:6px;border-radius:6px;display:flex;align-items:center;transition:all 0.15s" onmouseover="this.style.background='#161630';this.style.color='#fff'" onmouseout="this.style.background='none';this.style.color='#9ca3af'">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7v6h6"/><path d="M3 13C3 8.03 7.03 4 12 4a9 9 0 0 1 0 18 9 9 0 0 1-6.28-2.57"/></svg>
+    </button>
+    <button id="btn-redo" onclick="redo()" title="Redo (Ctrl+Y)" style="background:none;border:none;color:#9ca3af;cursor:pointer;padding:6px;border-radius:6px;display:flex;align-items:center;transition:all 0.15s" onmouseover="this.style.background='#161630';this.style.color='#fff'" onmouseout="this.style.background='none';this.style.color='#9ca3af'">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 7v6h-6"/><path d="M21 13C21 8.03 16.97 4 12 4a9 9 0 0 0 0 18 9 9 0 0 0 6.28-2.57"/></svg>
+    </button>
+  </div>
+  <!-- Center: mode -->
+  <div style="display:flex;background:#111128;border-radius:9px;padding:3px;gap:2px">
+    <button id="mode-edit" onclick="setMode('edit')" style="padding:4px 14px;border-radius:6px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:#6366f1;color:white;transition:all 0.15s">Edit</button>
+    <button id="mode-preview" onclick="setMode('preview')" style="padding:4px 14px;border-radius:6px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:transparent;color:#6b7280;transition:all 0.15s" onmouseover="if(S.mode!=='preview')this.style.color='#fff'" onmouseout="if(S.mode!=='preview')this.style.color='#6b7280'">Preview</button>
+    <button id="mode-code" onclick="setMode('code')" style="padding:4px 14px;border-radius:6px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:transparent;color:#6b7280;transition:all 0.15s" onmouseover="if(S.mode!=='code')this.style.color='#fff'" onmouseout="if(S.mode!=='code')this.style.color='#6b7280'">Code</button>
+  </div>
+  <!-- Right -->
+  <div style="display:flex;align-items:center;gap:8px">
+    <div style="display:flex;background:#111128;border-radius:7px;padding:3px;gap:2px">
+      <button id="dev-desktop" onclick="setDevice('desktop')" title="Desktop" style="padding:5px;border-radius:5px;border:none;cursor:pointer;background:#1e1e3a;color:white;display:flex;align-items:center;transition:all 0.15s">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      </button>
+      <button id="dev-tablet" onclick="setDevice('tablet')" title="Tablet" style="padding:5px;border-radius:5px;border:none;cursor:pointer;background:transparent;color:#6b7280;display:flex;align-items:center;transition:all 0.15s" onmouseover="if(S.device!=='tablet')this.style.color='#fff'" onmouseout="if(S.device!=='tablet')this.style.color='#6b7280'">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="18" r=".5" fill="currentColor"/></svg>
+      </button>
+      <button id="dev-mobile" onclick="setDevice('mobile')" title="Mobile" style="padding:5px;border-radius:5px;border:none;cursor:pointer;background:transparent;color:#6b7280;display:flex;align-items:center;transition:all 0.15s" onmouseover="if(S.device!=='mobile')this.style.color='#fff'" onmouseout="if(S.device!=='mobile')this.style.color='#6b7280'">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="18" r=".5" fill="currentColor"/></svg>
+      </button>
+    </div>
+    <div style="width:1px;height:20px;background:#1e1e3a"></div>
+    <button onclick="downloadHTML()" style="display:flex;align-items:center;gap:6px;padding:6px 14px;background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;border-radius:8px;color:white;font-size:13px;font-weight:600;cursor:pointer;transition:opacity 0.15s" onmouseover="this.style.opacity='.85'" onmouseout="this.style.opacity='1'">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export HTML
+    </button>
+  </div>
+</div>
+
+<!-- ===== PROMPT BAR ===== -->
+<div style="display:flex;align-items:center;gap:8px;padding:8px 16px;background:#060612;border-bottom:1px solid #161630;flex-shrink:0">
+  <div style="font-size:11px;color:#6366f1;font-weight:700;white-space:nowrap;background:#6366f122;padding:3px 8px;border-radius:5px;border:1px solid #6366f133">AI</div>
+  <div style="flex:1;display:flex;align-items:center;gap:8px;background:#111128;border:1px solid #222244;border-radius:8px;padding:6px 12px" id="prompt-wrap">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input id="ai-input" type="text" placeholder='Try: "add a dark hero" · "pricing section" · "full landing page" · "portfolio site"' style="flex:1;background:transparent;border:none;color:#e2e8f0;font-size:13px;outline:none" onkeydown="if(event.key==='Enter')processPrompt()">
+  </div>
+  <button onclick="processPrompt()" style="display:flex;align-items:center;gap:5px;padding:6px 14px;background:#6366f1;border:none;border-radius:8px;color:white;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background 0.15s" onmouseover="this.style.background='#4f46e5'" onmouseout="this.style.background='#6366f1'">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+    Generate
+  </button>
+</div>
+
+<!-- ===== MAIN ===== -->
+<div style="display:flex;flex:1;overflow:hidden">
+
+  <!-- LEFT SIDEBAR -->
+  <div id="left-panel" style="width:220px;flex-shrink:0;background:#0a0a17;border-right:1px solid #161630;display:flex;flex-direction:column;overflow:hidden">
+    <div style="display:flex;border-bottom:1px solid #161630">
+      <button id="tab-blocks" onclick="setSidebarTab('blocks')" style="flex:1;padding:9px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;border:none;cursor:pointer;background:transparent;color:white;border-bottom:2px solid #6366f1;transition:all 0.15s">Blocks</button>
+      <button id="tab-layers" onclick="setSidebarTab('layers')" style="flex:1;padding:9px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;border:none;cursor:pointer;background:transparent;color:#4b5563;border-bottom:2px solid transparent;transition:all 0.15s" onmouseover="if(S.sidebarTab!=='layers')this.style.color='#9ca3af'" onmouseout="if(S.sidebarTab!=='layers')this.style.color='#4b5563'">Layers</button>
+    </div>
+    <div id="panel-blocks" style="flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:12px">
+      <div>
+        <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.1em;font-weight:700;margin-bottom:6px;padding-left:2px">Sections</div>
+        <div id="section-blocks" style="display:flex;flex-direction:column;gap:4px"></div>
+      </div>
+      <div>
+        <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.1em;font-weight:700;margin-bottom:6px;padding-left:2px">Basic</div>
+        <div id="basic-blocks" style="display:flex;flex-direction:column;gap:4px"></div>
+      </div>
+    </div>
+    <div id="panel-layers" style="flex:1;overflow-y:auto;padding:10px;display:none">
+      <div id="layers-list"></div>
+    </div>
+  </div>
+
+  <!-- CANVAS AREA -->
+  <div id="canvas-container" style="flex:1;overflow:auto;background:#13132a;display:flex;justify-content:center;padding:0">
+    <div id="canvas-wrap" style="width:100%;transition:width 0.3s">
+      <div id="canvas" class="edit-mode" style="background:white;min-height:100%;width:100%">
+        <div id="empty-zone" class="empty-zone">
+          <div style="font-size:44px;margin-bottom:12px">🎨</div>
+          <div style="font-size:17px;font-weight:700;color:#1f2937;margin-bottom:6px">Start building</div>
+          <div style="font-size:13px;color:#9ca3af;text-align:center;max-width:240px">Drag blocks from the left, or type a prompt above</div>
+        </div>
+      </div>
+      <div id="code-wrap" style="display:none;height:100%">
+        <textarea id="code-ta"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div id="right-panel" style="width:252px;flex-shrink:0;background:#0a0a17;border-left:1px solid #161630;display:flex;flex-direction:column;overflow:hidden">
+    <div style="padding:11px 14px;border-bottom:1px solid #161630;display:flex;align-items:center;justify-content:space-between">
+      <span id="props-title" style="font-size:13px;font-weight:700">Properties</span>
+      <span id="props-type" style="font-size:10px;color:#6b7280;background:#111128;padding:2px 7px;border-radius:4px"></span>
+    </div>
+    <div id="props-body" style="flex:1;overflow-y:auto;padding:12px">
+      <div style="color:#4b5563;font-size:12px;text-align:center;padding:32px 0">Select a component<br>to edit its properties</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast"></div>
+
+<script>
+// ============================================================
+// STATE
+// ============================================================
+const S = {
+  components: [],
+  selectedId: null,
+  history: [],
+  hIdx: -1,
+  mode: 'edit',
+  device: 'desktop',
+  sidebarTab: 'blocks'
+};
+
+let CM = null; // CodeMirror instance
+let sortable = null;
+
+// ============================================================
+// COMPONENT DEFINITIONS
+// ============================================================
+const DEFS = {
+  navbar: {
+    name:'Navbar', icon:'🧭', cat:'section',
+    defaults:{ logo:'MyBrand', links:'Home,About,Services,Contact', bgColor:'#0f172a', textColor:'#ffffff', sticky:true },
+    props:[
+      {k:'logo',l:'Logo Text',t:'text'},
+      {k:'links',l:'Links (comma-separated)',t:'text'},
+      {k:'bgColor',l:'Background',t:'color'},
+      {k:'textColor',l:'Text Color',t:'color'},
+      {k:'sticky',l:'Sticky Header',t:'bool'}
+    ],
+    render(p){
+      const links=(p.links||'').split(',').map(l=>`<a href="#" style="color:${p.textColor};text-decoration:none;font-size:14px;font-weight:500;opacity:.8;transition:opacity .2s" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=.8">${l.trim()}</a>`).join('');
+      return`<nav style="background:${p.bgColor};color:${p.textColor};padding:0 32px;display:flex;justify-content:space-between;align-items:center;height:64px;${p.sticky?'position:sticky;top:0;z-index:999':''}"><div style="font-size:22px;font-weight:800;letter-spacing:-.5px">${p.logo}</div><div style="display:flex;gap:28px;align-items:center">${links}<a href="#" style="background:#6366f1;color:#fff;padding:8px 20px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:700">Get Started</a></div></nav>`;
+    }
+  },
+  hero: {
+    name:'Hero', icon:'🌟', cat:'section',
+    defaults:{ badge:'✨ New Release', showBadge:true, title:'Build Websites\nFaster Than Ever', subtitle:'The all-in-one website builder for modern creators. Design, build, and deploy beautiful sites in minutes.', ctaText:'Get Started Free', ctaLink:'#', secondaryText:'See Demo', bgColor:'#0f172a', textColor:'#ffffff', accentColor:'#6366f1' },
+    props:[
+      {k:'badge',l:'Badge Text',t:'text'},{k:'showBadge',l:'Show Badge',t:'bool'},
+      {k:'title',l:'Title',t:'textarea'},{k:'subtitle',l:'Subtitle',t:'textarea'},
+      {k:'ctaText',l:'CTA Button',t:'text'},{k:'secondaryText',l:'Secondary Button',t:'text'},
+      {k:'bgColor',l:'Background',t:'color'},{k:'textColor',l:'Text Color',t:'color'},{k:'accentColor',l:'Accent Color',t:'color'}
+    ],
+    render(p){
+      return`<section style="background:${p.bgColor};color:${p.textColor};padding:100px 32px;text-align:center;background-image:radial-gradient(ellipse at 50% -10%,${p.accentColor}30 0%,transparent 65%)">${p.showBadge?`<div style="display:inline-block;background:${p.accentColor}20;border:1px solid ${p.accentColor}44;color:${p.accentColor};padding:5px 16px;border-radius:100px;font-size:13px;font-weight:600;margin-bottom:24px">${p.badge}</div>`:''}<h1 style="font-size:clamp(34px,6vw,70px);font-weight:900;line-height:1.05;letter-spacing:-2px;margin:0 0 20px;white-space:pre-line">${p.title}</h1><p style="font-size:18px;opacity:.7;max-width:560px;margin:0 auto 40px;line-height:1.75">${p.subtitle}</p><div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap"><a href="${p.ctaLink}" style="background:${p.accentColor};color:#fff;padding:14px 34px;border-radius:10px;text-decoration:none;font-size:16px;font-weight:700;display:inline-flex;align-items:center;gap:8px">${p.ctaText} →</a>${p.secondaryText?`<a href="#" style="background:transparent;color:${p.textColor};padding:14px 34px;border-radius:10px;text-decoration:none;font-size:16px;font-weight:600;border:1px solid rgba(255,255,255,.2)">${p.secondaryText}</a>`:''}</div></section>`;
+    }
+  },
+  features: {
+    name:'Features', icon:'⚡', cat:'section',
+    defaults:{ title:'Everything You Need', subtitle:'Powerful features built for modern creators', bgColor:'#ffffff', textColor:'#111827', accentColor:'#6366f1', items:'Fast Performance|⚡|Blazing fast load times with optimized code and CDN delivery worldwide\nBeautiful Design|🎨|Professionally crafted templates that look stunning on every device\nEasy to Use|🛠|Intuitive drag-and-drop editor with no coding knowledge required\nSEO Optimized|🔍|Built-in SEO tools to help your site rank higher in search results\nSecure & Reliable|🔒|Enterprise-grade security with 99.9% uptime guarantee you can count on\n24/7 Support|💬|Round-the-clock support via live chat, email, and phone' },
+    props:[
+      {k:'title',l:'Title',t:'text'},{k:'subtitle',l:'Subtitle',t:'text'},
+      {k:'items',l:'Items (Title|Icon|Desc — one per line)',t:'textarea'},
+      {k:'bgColor',l:'Background',t:'color'},{k:'textColor',l:'Text Color',t:'color'},{k:'accentColor',l:'Accent Color',t:'color'}
+    ],
+    render(p){
+      const isDark=p.bgColor.toLowerCase()==='#ffffff'||p.bgColor.toLowerCase()==='#fff'||p.bgColor.toLowerCase()==='#f9fafb';
+      const cardBg=isDark?'#f9fafb':'rgba(255,255,255,.06)';
+      const cardBdr=isDark?'#e5e7eb':'rgba(255,255,255,.1)';
+      const items=(p.items||'').split('\n').filter(Boolean).map(line=>{
+        const[t,ic,d]=line.split('|');
+        return`<div style="padding:28px;border-radius:14px;background:${cardBg};border:1px solid ${cardBdr}"><div style="font-size:30px;margin-bottom:12px">${ic||'✨'}</div><h3 style="font-size:17px;font-weight:700;margin:0 0 8px;color:${p.textColor}">${t}</h3><p style="font-size:14px;color:${p.textColor};opacity:.62;line-height:1.65;margin:0">${d}</p></div>`;
+      }).join('');
+      return`<section style="background:${p.bgColor};color:${p.textColor};padding:80px 32px"><div style="text-align:center;margin-bottom:48px"><h2 style="font-size:36px;font-weight:800;margin:0 0 12px;letter-spacing:-1px;color:${p.textColor}">${p.title}</h2><p style="font-size:16px;opacity:.6;max-width:480px;margin:0 auto;color:${p.textColor}">${p.subtitle}</p></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(256px,1fr));gap:18px;max-width:1100px;margin:0 auto">${items}</div></section>`;
+    }
+  },
+  pricing: {
+    name:'Pricing', icon:'💰', cat:'section',
+    defaults:{ title:'Simple Pricing', subtitle:'No hidden fees. No surprises. Cancel anytime.', bgColor:'#f8fafc', textColor:'#111827', accentColor:'#6366f1', plans:'Starter|$9|/month|1 Website,5GB Storage,Basic Analytics,Email Support|false\nPro|$29|/month|10 Websites,50GB Storage,Advanced Analytics,Priority Support,Custom Domain|true\nEnterprise|$99|/month|Unlimited,500GB Storage,Custom Analytics,24/7 Support,White Label|false' },
+    props:[
+      {k:'title',l:'Title',t:'text'},{k:'subtitle',l:'Subtitle',t:'text'},
+      {k:'plans',l:'Plans (Name|Price|Period|Features,sep|Featured — one per line)',t:'textarea'},
+      {k:'bgColor',l:'Background',t:'color'},{k:'textColor',l:'Text Color',t:'color'},{k:'accentColor',l:'Accent Color',t:'color'}
+    ],
+    render(p){
+      const plans=(p.plans||'').split('\n').filter(Boolean).map(line=>{
+        const[name,price,period,featStr,featFlag]=line.split('|');
+        const isFeat=featFlag==='true';
+        const feats=(featStr||'').split(',').map(f=>`<li style="padding:5px 0;font-size:14px;display:flex;align-items:center;gap:8px;list-style:none"><span style="color:${isFeat?'#fff':p.accentColor};font-weight:700">✓</span>${f.trim()}</li>`).join('');
+        return`<div style="border-radius:16px;padding:32px;background:${isFeat?p.accentColor:(p.bgColor==='#f8fafc'?'#fff':'rgba(255,255,255,.06)')};border:${isFeat?'none':'1px solid '+(p.bgColor==='#f8fafc'?'#e5e7eb':'rgba(255,255,255,.1)')};color:${isFeat?'#fff':p.textColor};position:relative;${isFeat?'transform:scale(1.04);box-shadow:0 20px 60px '+p.accentColor+'55':''}"><${isFeat?'div style="position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:#f59e0b;color:#000;padding:3px 16px;border-radius:100px;font-size:11px;font-weight:800">MOST POPULAR</div>':''><div style="font-size:17px;font-weight:700;margin-bottom:8px">${name}</div><div style="font-size:46px;font-weight:900;margin-bottom:4px">${price}<span style="font-size:16px;font-weight:400;opacity:.6">${period}</span></div><ul style="padding:0;margin:20px 0 24px">${feats}</ul><a href="#" style="display:block;text-align:center;padding:12px;border-radius:10px;text-decoration:none;font-weight:700;background:${isFeat?'rgba(255,255,255,.2)':p.accentColor};color:#fff;font-size:14px">Get Started</a></div>`;
+      }).join('');
+      return`<section style="background:${p.bgColor};color:${p.textColor};padding:80px 32px"><div style="text-align:center;margin-bottom:52px"><h2 style="font-size:36px;font-weight:800;margin:0 0 12px;letter-spacing:-1px">${p.title}</h2><p style="font-size:16px;opacity:.6">${p.subtitle}</p></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(256px,1fr));gap:24px;max-width:960px;margin:0 auto;align-items:center">${plans}</div></section>`;
+    }
+  },
+  testimonials: {
+    name:'Testimonials', icon:'💬', cat:'section',
+    defaults:{ title:'Loved by Thousands', bgColor:'#0f172a', textColor:'#ffffff', items:"This is the best website builder I've ever used. Absolutely incredible!|Sarah Johnson|Designer at Acme Corp\nIncredibly fast and easy. I built my portfolio in under 30 minutes.|Mike Chen|Freelance Developer\nThe drag and drop editor is so intuitive. Couldn't be happier with the results.|Emily Davis|Marketing Manager" },
+    props:[
+      {k:'title',l:'Title',t:'text'},
+      {k:'items',l:'Items (Quote|Name|Role — one per line)',t:'textarea'},
+      {k:'bgColor',l:'Background',t:'color'},{k:'textColor',l:'Text Color',t:'color'}
+    ],
+    render(p){
+      const palette=['#6366f1','#8b5cf6','#ec4899','#f59e0b','#10b981'];
+      const items=(p.items||'').split('\n').filter(Boolean).map((line,i)=>{
+        const[q,name,role]=line.split('|');
+        const initials=(name||'?').split(' ').map(w=>w[0]).join('').toUpperCase();
+        const c=palette[i%palette.length];
+        return`<div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:28px"><div style="font-size:36px;color:${c};line-height:1;margin-bottom:10px">"</div><p style="font-size:15px;line-height:1.75;opacity:.88;margin:0 0 20px">${q}</p><div style="display:flex;align-items:center;gap:12px"><div style="width:40px;height:40px;border-radius:50%;background:${c};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:#fff;flex-shrink:0">${initials}</div><div><div style="font-weight:700;font-size:14px">${name}</div><div style="font-size:12px;opacity:.5;margin-top:2px">${role}</div></div></div></div>`;
+      }).join('');
+      return`<section style="background:${p.bgColor};color:${p.textColor};padding:80px 32px"><div style="text-align:center;margin-bottom:48px"><h2 style="font-size:36px;font-weight:800;margin:0;letter-spacing:-1px">${p.title}</h2></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;max-width:1100px;margin:0 auto">${items}</div></section>`;
+    }
+  },
+  stats: {
+    name:'Stats', icon:'📊', cat:'section',
+    defaults:{ bgColor:'#6366f1', textColor:'#ffffff', items:'10K+|Happy Customers\n99.9%|Uptime SLA\n4.9/5|Average Rating\n24/7|Customer Support' },
+    props:[
+      {k:'items',l:'Items (Stat|Label — one per line)',t:'textarea'},
+      {k:'bgColor',l:'Background',t:'color'},{k:'textColor',l:'Text Color',t:'color'}
+    ],
+    render(p){
+      const items=(p.items||'').split('\n').filter(Boolean).map(line=>{
+        const[stat,label]=line.split('|');
+        return`<div style="text-align:center;padding:24px 16px"><div style="font-size:48px;font-weight:900;margin-bottom:6px;letter-spacing:-1px">${stat}</div><div style="font-size:14px;opacity:.75;font-weight:500">${label}</div></div>`;
+      }).join('');
+      return`<section style="background:${p.bgColor};color:${p.textColor};padding:48px 32px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));max-width:900px;margin:0 auto">${items}</div></section>`;
+    }
+  },
+  cta: {
+    name:'Call to Action', icon:'🚀', cat:'section',
+    defaults:{ title:'Ready to Get Started?', subtitle:'Join thousands of creators building amazing websites today. No credit card required.', ctaText:'Start Building Free', secondaryText:'See Demo', bgColor:'#6366f1', textColor:'#ffffff' },
+    props:[
+      {k:'title',l:'Title',t:'text'},{k:'subtitle',l:'Subtitle',t:'text'},
+      {k:'ctaText',l:'Button Text',t:'text'},{k:'secondaryText',l:'Secondary Text',t:'text'},
+      {k:'bgColor',l:'Background',t:'color'},{k:'textColor',l:'Text Color',t:'color'}
+    ],
+    render(p){
+      return`<section style="background:${p.bgColor};color:${p.textColor};padding:90px 32px;text-align:center;background-image:radial-gradient(ellipse at 50% 110%,rgba(0,0,0,.25) 0%,transparent 70%)"><h2 style="font-size:42px;font-weight:900;margin:0 0 16px;letter-spacing:-1.5px">${p.title}</h2><p style="font-size:18px;opacity:.82;margin:0 auto 40px;max-width:500px;line-height:1.7">${p.subtitle}</p><div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap"><a href="#" style="background:rgba(255,255,255,.2);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.35);color:#fff;padding:14px 34px;border-radius:10px;text-decoration:none;font-size:16px;font-weight:700">${p.ctaText}</a>${p.secondaryText?`<a href="#" style="color:${p.textColor};padding:14px 34px;border-radius:10px;text-decoration:none;font-size:16px;font-weight:500;opacity:.8">${p.secondaryText} →</a>`:''}</div></section>`;
+    }
+  },
+  contact: {
+    name:'Contact', icon:'📬', cat:'section',
+    defaults:{ title:'Get in Touch', subtitle:"Have a question? We'd love to hear from you.", bgColor:'#ffffff', textColor:'#111827', accentColor:'#6366f1' },
+    props:[
+      {k:'title',l:'Title',t:'text'},{k:'subtitle',l:'Subtitle',t:'text'},
+      {k:'bgColor',l:'Background',t:'color'},{k:'textColor',l:'Text Color',t:'color'},{k:'accentColor',l:'Accent Color',t:'color'}
+    ],
+    render(p){
+      const isDark=p.bgColor.toLowerCase()==='#ffffff'||p.bgColor.toLowerCase()==='#fff';
+      const inp=`background:${isDark?'#f9fafb':'rgba(255,255,255,.08)'};border:1px solid ${isDark?'#e5e7eb':'rgba(255,255,255,.15)'};border-radius:8px;padding:12px 14px;font-size:14px;color:${p.textColor};width:100%;font-family:inherit;outline:none`;
+      return`<section style="background:${p.bgColor};color:${p.textColor};padding:80px 32px"><div style="max-width:560px;margin:0 auto"><div style="text-align:center;margin-bottom:40px"><h2 style="font-size:36px;font-weight:800;margin:0 0 12px;letter-spacing:-1px">${p.title}</h2><p style="font-size:16px;opacity:.6;margin:0">${p.subtitle}</p></div><div style="display:flex;flex-direction:column;gap:14px"><input type="text" placeholder="Your Name" style="${inp}"><input type="email" placeholder="Email Address" style="${inp}"><input type="text" placeholder="Subject" style="${inp}"><textarea rows="4" placeholder="Your message..." style="${inp};resize:vertical"></textarea><button style="background:${p.accentColor};color:#fff;border:none;padding:14px;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;width:100%">Send Message</button></div></div></section>`;
+    }
+  },
+  footer: {
+    name:'Footer', icon:'📄', cat:'section',
+    defaults:{ logo:'WebCraft', tagline:'Building the web, one block at a time.', links:'About,Pricing,Blog,Careers,Contact', copyright:'© 2025 WebCraft. All rights reserved.', bgColor:'#080815', textColor:'#ffffff' },
+    props:[
+      {k:'logo',l:'Logo',t:'text'},{k:'tagline',l:'Tagline',t:'text'},
+      {k:'links',l:'Links (comma-separated)',t:'text'},{k:'copyright',l:'Copyright',t:'text'},
+      {k:'bgColor',l:'Background',t:'color'},{k:'textColor',l:'Text Color',t:'color'}
+    ],
+    render(p){
+      const links=(p.links||'').split(',').map(l=>`<a href="#" style="color:${p.textColor};opacity:.45;text-decoration:none;font-size:14px;transition:opacity .2s" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=.45">${l.trim()}</a>`).join('');
+      return`<footer style="background:${p.bgColor};color:${p.textColor};padding:52px 32px 28px;border-top:1px solid rgba(255,255,255,.06)"><div style="max-width:1100px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:40px;flex-wrap:wrap;gap:24px"><div><div style="font-size:22px;font-weight:800;margin-bottom:8px">${p.logo}</div><div style="font-size:14px;opacity:.4;max-width:240px;line-height:1.6">${p.tagline}</div></div><div style="display:flex;gap:24px;flex-wrap:wrap;align-items:center">${links}</div></div><div style="border-top:1px solid rgba(255,255,255,.06);padding-top:22px;font-size:13px;opacity:.35;text-align:center">${p.copyright}</div></div></footer>`;
+    }
+  },
+  // BASIC
+  heading: {
+    name:'Heading', icon:'H₁', cat:'basic',
+    defaults:{ text:'Your Heading Here', level:'h2', color:'#111827', align:'center', size:'36px', weight:'800', padV:'16', padH:'32' },
+    props:[
+      {k:'text',l:'Text',t:'text'},{k:'level',l:'Tag',t:'sel',opts:['h1','h2','h3','h4','h5','h6']},
+      {k:'color',l:'Color',t:'color'},{k:'align',l:'Alignment',t:'sel',opts:['left','center','right']},
+      {k:'size',l:'Font Size',t:'text'},{k:'weight',l:'Font Weight',t:'sel',opts:['400','500','600','700','800','900']},
+      {k:'padV',l:'Padding Vertical',t:'range',min:0,max:80},{k:'padH',l:'Padding Horizontal',t:'range',min:0,max:120}
+    ],
+    render(p){return`<${p.level} style="color:${p.color};text-align:${p.align};font-size:${p.size};font-weight:${p.weight};padding:${p.padV}px ${p.padH}px;margin:0;line-height:1.2">${p.text}</${p.level}>`;}
+  },
+  paragraph: {
+    name:'Paragraph', icon:'¶', cat:'basic',
+    defaults:{ text:'Add your paragraph text here. Click to select and edit this content in the properties panel on the right.', color:'#4b5563', align:'left', size:'16px', lh:'1.75', padV:'8', padH:'32' },
+    props:[
+      {k:'text',l:'Text',t:'textarea'},{k:'color',l:'Color',t:'color'},
+      {k:'align',l:'Alignment',t:'sel',opts:['left','center','right']},
+      {k:'size',l:'Font Size',t:'text'},{k:'lh',l:'Line Height',t:'text'},
+      {k:'padV',l:'Padding V',t:'range',min:0,max:80},{k:'padH',l:'Padding H',t:'range',min:0,max:120}
+    ],
+    render(p){return`<p style="color:${p.color};text-align:${p.align};font-size:${p.size};line-height:${p.lh};padding:${p.padV}px ${p.padH}px;margin:0">${p.text}</p>`;}
+  },
+  button: {
+    name:'Button', icon:'⬜', cat:'basic',
+    defaults:{ text:'Click Me', link:'#', bgColor:'#6366f1', textColor:'#ffffff', size:'medium', rounded:'10px', align:'center', padH:'32' },
+    props:[
+      {k:'text',l:'Button Text',t:'text'},{k:'link',l:'URL',t:'text'},
+      {k:'bgColor',l:'Background',t:'color'},{k:'textColor',l:'Text Color',t:'color'},
+      {k:'size',l:'Size',t:'sel',opts:['small','medium','large']},
+      {k:'align',l:'Alignment',t:'sel',opts:['left','center','right']},{k:'rounded',l:'Border Radius',t:'text'},
+      {k:'padH',l:'Padding H',t:'range',min:0,max:120}
+    ],
+    render(p){
+      const sz={small:'8px 18px',medium:'12px 28px',large:'16px 40px'};
+      const fs={small:'13px',medium:'15px',large:'17px'};
+      return`<div style="padding:16px ${p.padH}px;text-align:${p.align}"><a href="${p.link}" style="display:inline-block;background:${p.bgColor};color:${p.textColor};padding:${sz[p.size]||sz.medium};border-radius:${p.rounded};text-decoration:none;font-size:${fs[p.size]||fs.medium};font-weight:700">${p.text}</a></div>`;
+    }
+  },
+  image: {
+    name:'Image', icon:'🖼', cat:'basic',
+    defaults:{ src:'https://images.unsplash.com/photo-1618477388954-7852f32655ec?w=1200&q=80', alt:'Image', width:'100%', height:'auto', rounded:'0px', padV:'0', padH:'0' },
+    props:[
+      {k:'src',l:'Image URL',t:'text'},{k:'alt',l:'Alt Text',t:'text'},
+      {k:'width',l:'Width',t:'text'},{k:'height',l:'Height',t:'text'},{k:'rounded',l:'Border Radius',t:'text'},
+      {k:'padV',l:'Padding V',t:'range',min:0,max:80},{k:'padH',l:'Padding H',t:'range',min:0,max:80}
+    ],
+    render(p){return`<div style="padding:${p.padV}px ${p.padH}px"><img src="${p.src}" alt="${p.alt}" style="width:${p.width};height:${p.height};border-radius:${p.rounded};display:block;max-width:100%" onerror="this.src='https://placehold.co/1200x400/1e1e3a/6366f1?text=Image'"></div>`;}
+  },
+  divider: {
+    name:'Divider', icon:'—', cat:'basic',
+    defaults:{ color:'#e5e7eb', thickness:'1px', style:'solid', padV:'16', padH:'32' },
+    props:[
+      {k:'color',l:'Color',t:'color'},{k:'thickness',l:'Thickness',t:'text'},
+      {k:'style',l:'Style',t:'sel',opts:['solid','dashed','dotted']},
+      {k:'padV',l:'Padding V',t:'range',min:0,max:80},{k:'padH',l:'Padding H',t:'range',min:0,max:120}
+    ],
+    render(p){return`<div style="padding:${p.padV}px ${p.padH}px"><hr style="border:none;border-top:${p.thickness} ${p.style} ${p.color};margin:0"></div>`;}
+  },
+  spacer: {
+    name:'Spacer', icon:'↕', cat:'basic',
+    defaults:{ height:'48' },
+    props:[{k:'height',l:'Height (px)',t:'range',min:8,max:200}],
+    render(p){return`<div style="height:${p.height}px"></div>`;}
+  }
+};
+
+// ============================================================
+// HISTORY
+// ============================================================
+function pushHistory(){
+  const snap=JSON.stringify(S.components);
+  S.history=S.history.slice(0,S.hIdx+1);
+  S.history.push(snap);
+  S.hIdx=S.history.length-1;
+  syncUndoRedo();
+}
+function undo(){
+  if(S.hIdx>0){S.hIdx--;S.components=JSON.parse(S.history[S.hIdx]);S.selectedId=null;render();}
+}
+function redo(){
+  if(S.hIdx<S.history.length-1){S.hIdx++;S.components=JSON.parse(S.history[S.hIdx]);S.selectedId=null;render();}
+}
+function syncUndoRedo(){
+  document.getElementById('btn-undo').style.opacity=S.hIdx>0?'1':'0.3';
+  document.getElementById('btn-redo').style.opacity=S.hIdx<S.history.length-1?'1':'0.3';
+}
+
+// ============================================================
+// COMPONENT MANAGEMENT
+// ============================================================
+function uid(){return 'c'+Math.random().toString(36).slice(2,10);}
+
+function addComp(type,idx=-1){
+  const def=DEFS[type];if(!def)return;
+  const c={id:uid(),type,props:JSON.parse(JSON.stringify(def.defaults))};
+  if(idx<0)S.components.push(c);else S.components.splice(idx,0,c);
+  S.selectedId=c.id;
+  pushHistory();render();
+  setTimeout(()=>{const el=document.querySelector(`[data-cid="${c.id}"]`);if(el)el.scrollIntoView({behavior:'smooth',block:'nearest'});},80);
+}
+function removeComp(id){
+  S.components=S.components.filter(c=>c.id!==id);
+  if(S.selectedId===id)S.selectedId=null;
+  pushHistory();render();
+}
+function dupComp(id){
+  const idx=S.components.findIndex(c=>c.id===id);if(idx<0)return;
+  const orig=S.components[idx];
+  const copy={id:uid(),type:orig.type,props:JSON.parse(JSON.stringify(orig.props))};
+  S.components.splice(idx+1,0,copy);S.selectedId=copy.id;pushHistory();render();
+}
+function moveUp(id){
+  const i=S.components.findIndex(c=>c.id===id);
+  if(i>0){[S.components[i-1],S.components[i]]=[S.components[i],S.components[i-1]];pushHistory();render();}
+}
+function moveDown(id){
+  const i=S.components.findIndex(c=>c.id===id);
+  if(i<S.components.length-1){[S.components[i],S.components[i+1]]=[S.components[i+1],S.components[i]];pushHistory();render();}
+}
+function selectComp(id){
+  S.selectedId=id;
+  document.querySelectorAll('.comp-wrap').forEach(el=>el.classList.toggle('selected',el.dataset.cid===id));
+  renderProps();
+  if(S.sidebarTab==='layers')renderLayers();
+}
+let propTimer=null;
+function updateProp(id,key,val){
+  const c=S.components.find(x=>x.id===id);if(!c)return;
+  c.props[key]=val;
+  const wrap=document.querySelector(`[data-cid="${id}"]`);
+  if(wrap){const cont=wrap.querySelector('.comp-content');const def=DEFS[c.type];if(cont&&def)cont.innerHTML=def.render(c.props);}
+  if(S.mode==='code')updateCM();
+  clearTimeout(propTimer);propTimer=setTimeout(pushHistory,700);
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+function render(){
+  renderCanvas();renderProps();
+  if(S.sidebarTab==='layers')renderLayers();
+  if(S.mode==='code')updateCM();
+}
+
+function renderCanvas(){
+  const canvas=document.getElementById('canvas');
+  const ez=document.getElementById('empty-zone');
+  if(S.components.length===0){
+    if(!canvas.contains(ez)){canvas.innerHTML='';canvas.appendChild(ez);}
+    ez.style.display='flex';return;
+  }
+  ez.style.display='none';
+  // Remove orphans
+  canvas.querySelectorAll('.comp-wrap').forEach(el=>{if(!S.components.find(c=>c.id===el.dataset.cid))el.remove();});
+  // Add/update in order
+  S.components.forEach((comp,i)=>{
+    const def=DEFS[comp.type];if(!def)return;
+    let wrap=canvas.querySelector(`[data-cid="${comp.id}"]`);
+    if(!wrap){
+      wrap=document.createElement('div');
+      wrap.className='comp-wrap';wrap.dataset.cid=comp.id;
+      wrap.innerHTML=`<div class="drag-hdl" title="Drag to reorder">⠿</div><div class="comp-content">${def.render(comp.props)}</div><div class="comp-actions"><button onclick="event.stopPropagation();dupComp('${comp.id}')" title="Duplicate">⧉</button><button onclick="event.stopPropagation();moveUp('${comp.id}')" title="Move Up">↑</button><button onclick="event.stopPropagation();moveDown('${comp.id}')" title="Move Down">↓</button><button onclick="event.stopPropagation();removeComp('${comp.id}')" title="Delete" style="color:#fca5a5">✕</button></div>`;
+      wrap.addEventListener('click',()=>selectComp(comp.id));
+      canvas.appendChild(wrap);
+    }else{
+      const cont=wrap.querySelector('.comp-content');if(cont)cont.innerHTML=def.render(comp.props);
+    }
+    if(canvas.children[i]!==wrap)canvas.insertBefore(wrap,canvas.children[i]||null);
+    wrap.classList.toggle('selected',comp.id===S.selectedId);
+  });
+  setupSortable();
+}
+
+function setupSortable(){
+  if(sortable){try{sortable.destroy();}catch(e){}sortable=null;}
+  const canvas=document.getElementById('canvas');
+  sortable=Sortable.create(canvas,{
+    handle:'.drag-hdl',animation:150,
+    filter:'.comp-actions,#empty-zone',
+    onEnd(e){
+      if(e.oldIndex===e.newIndex)return;
+      const[rm]=S.components.splice(e.oldIndex,1);
+      S.components.splice(e.newIndex,0,rm);
+      pushHistory();renderLayers();
+    }
+  });
+}
+
+function renderProps(){
+  const body=document.getElementById('props-body');
+  const title=document.getElementById('props-title');
+  const typeTag=document.getElementById('props-type');
+  if(!S.selectedId){
+    title.textContent='Properties';typeTag.textContent='';
+    body.innerHTML='<div style="color:#4b5563;font-size:12px;text-align:center;padding:32px 8px">Select a component<br>to edit properties</div>';
+    return;
+  }
+  const comp=S.components.find(c=>c.id===S.selectedId);if(!comp)return;
+  const def=DEFS[comp.type];if(!def)return;
+  title.textContent=def.name;typeTag.textContent=comp.type;
+  let html='';
+  def.props.forEach(pd=>{
+    const v=comp.props[pd.k];
+    html+=`<div style="margin-bottom:14px"><div class="prop-label">${pd.l}</div>`;
+    if(pd.t==='text'){
+      html+=`<input class="prop-input" type="text" value="${esc(String(v??''))}" oninput="updateProp('${comp.id}','${pd.k}',this.value)">`;
+    }else if(pd.t==='textarea'){
+      html+=`<textarea class="prop-input prop-textarea" oninput="updateProp('${comp.id}','${pd.k}',this.value)">${escH(String(v??''))}</textarea>`;
+    }else if(pd.t==='color'){
+      html+=`<div style="display:flex;gap:6px;align-items:center"><input type="color" value="${v||'#000000'}" oninput="updateProp('${comp.id}','${pd.k}',this.value)" style="width:36px;height:32px;border:none;background:none;cursor:pointer;border-radius:6px;padding:0;flex-shrink:0"><input class="prop-input" type="text" value="${esc(String(v??''))}" oninput="updateProp('${comp.id}','${pd.k}',this.value)" style="flex:1"></div>`;
+    }else if(pd.t==='bool'){
+      html+=`<label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${v?'checked':''} onchange="updateProp('${comp.id}','${pd.k}',this.checked)" style="width:15px;height:15px;accent-color:#6366f1"><span style="font-size:13px;color:#9ca3af">${v?'Enabled':'Disabled'}</span></label>`;
+    }else if(pd.t==='sel'){
+      html+=`<select class="prop-input" onchange="updateProp('${comp.id}','${pd.k}',this.value)">${(pd.opts||[]).map(o=>`<option value="${o}"${v===o?' selected':''}>${o}</option>`).join('')}</select>`;
+    }else if(pd.t==='range'){
+      html+=`<div style="display:flex;gap:8px;align-items:center"><input type="range" min="${pd.min??0}" max="${pd.max??100}" value="${v??0}" oninput="updateProp('${comp.id}','${pd.k}',this.value);this.nextElementSibling.textContent=this.value+'px'" style="flex:1;accent-color:#6366f1"><span style="font-size:11px;color:#6b7280;min-width:36px">${v??0}px</span></div>`;
+    }
+    html+='</div>';
+  });
+  html+=`<div style="margin-top:20px;padding-top:16px;border-top:1px solid #161630"><button onclick="removeComp('${comp.id}')" style="width:100%;padding:8px;background:#450a0a;border:1px solid #7f1d1d;border-radius:8px;color:#fca5a5;cursor:pointer;font-size:13px;font-weight:600;transition:background .15s" onmouseover="this.style.background='#7f1d1d'" onmouseout="this.style.background='#450a0a'">🗑 Delete Component</button></div>`;
+  body.innerHTML=html;
+}
+
+function renderLayers(){
+  const list=document.getElementById('layers-list');
+  if(S.components.length===0){list.innerHTML='<div style="color:#4b5563;font-size:12px;text-align:center;padding:32px 0">No components yet</div>';return;}
+  list.innerHTML=S.components.map((comp,i)=>{
+    const def=DEFS[comp.type];
+    const sel=comp.id===S.selectedId;
+    return`<div onclick="selectComp('${comp.id}')" style="padding:7px 10px;border-radius:7px;background:${sel?'#1e1e3a':'transparent'};border:1px solid ${sel?'#6366f1':'transparent'};cursor:pointer;display:flex;align-items:center;gap:8px;margin-bottom:3px;transition:all .15s" onmouseover="if('${comp.id}'!=='${S.selectedId}')this.style.background='#0f0f20'" onmouseout="if('${comp.id}'!=='${S.selectedId}')this.style.background='transparent'"><span style="font-size:14px;min-width:20px;text-align:center">${typeof def?.icon==='string'&&def.icon.length<=2?def.icon:'□'}</span><span style="font-size:12px;font-weight:600;flex:1">${def?.name||comp.type}</span><span style="font-size:10px;color:#4b5563">${i+1}</span></div>`;
+  }).join('');
+}
+
+// ============================================================
+// SIDEBAR SETUP
+// ============================================================
+function setupSidebar(){
+  const secEl=document.getElementById('section-blocks');
+  const basEl=document.getElementById('basic-blocks');
+  Object.entries(DEFS).forEach(([type,def])=>{
+    const item=document.createElement('div');
+    item.className='block-item';item.draggable=true;
+    item.innerHTML=`<span style="font-size:16px;min-width:22px;text-align:center">${typeof def.icon==='string'&&def.icon.length<=2?def.icon:'□'}</span><span style="font-size:12px;font-weight:600">${def.name}</span>`;
+    item.addEventListener('click',()=>addComp(type));
+    item.addEventListener('dragstart',e=>e.dataTransfer.setData('ctype',type));
+    (def.cat==='section'?secEl:basEl).appendChild(item);
+  });
+  // Drop zone
+  const canvas=document.getElementById('canvas');
+  const ez=document.getElementById('empty-zone');
+  canvas.addEventListener('dragover',e=>{e.preventDefault();ez.classList.add('dragover');});
+  canvas.addEventListener('dragleave',()=>ez.classList.remove('dragover'));
+  canvas.addEventListener('drop',e=>{
+    e.preventDefault();ez.classList.remove('dragover');
+    const t=e.dataTransfer.getData('ctype');if(t)addComp(t);
+  });
+}
+
+// ============================================================
+// MODE & DEVICE
+// ============================================================
+function setMode(mode){
+  S.mode=mode;
+  ['edit','preview','code'].forEach(m=>{
+    const btn=document.getElementById(`mode-${m}`);
+    if(m===mode){btn.style.background='#6366f1';btn.style.color='white';}
+    else{btn.style.background='transparent';btn.style.color='#6b7280';}
+  });
+  const canvas=document.getElementById('canvas');
+  const codeWrap=document.getElementById('code-wrap');
+  const lp=document.getElementById('left-panel');
+  const rp=document.getElementById('right-panel');
+  const pb=document.querySelector('[style*="prompt"]')?.parentElement;
+  if(mode==='code'){
+    canvas.style.display='none';codeWrap.style.display='block';
+    codeWrap.style.minHeight='600px';
+    initCM();updateCM();
+  }else{
+    canvas.style.display='block';codeWrap.style.display='none';
+    if(CM){try{CM.toTextArea();}catch(e){}CM=null;}
+  }
+  canvas.className=mode==='preview'?'preview-mode':'edit-mode';
+  if(mode==='preview'){lp.style.display='none';rp.style.display='none';}
+  else{lp.style.display='flex';rp.style.display='flex';}
+}
+
+function setDevice(d){
+  S.device=d;
+  ['desktop','tablet','mobile'].forEach(x=>{
+    const btn=document.getElementById(`dev-${x}`);
+    if(x===d){btn.style.background='#1e1e3a';btn.style.color='white';}
+    else{btn.style.background='transparent';btn.style.color='#6b7280';}
+  });
+  const wrap=document.getElementById('canvas-wrap');
+  const w={desktop:'100%',tablet:'768px',mobile:'390px'};
+  wrap.style.width=w[d];wrap.style.margin=d==='desktop'?'0':'0 auto';
+}
+
+function setSidebarTab(tab){
+  S.sidebarTab=tab;
+  document.getElementById('panel-blocks').style.display=tab==='blocks'?'flex':'none';
+  document.getElementById('panel-layers').style.display=tab==='layers'?'block':'none';
+  ['blocks','layers'].forEach(t=>{
+    const btn=document.getElementById(`tab-${t}`);
+    if(t===tab){btn.style.color='white';btn.style.borderBottomColor='#6366f1';}
+    else{btn.style.color='#4b5563';btn.style.borderBottomColor='transparent';}
+  });
+  if(tab==='layers')renderLayers();
+}
+
+// ============================================================
+// CODE EDITOR
+// ============================================================
+function initCM(){
+  if(CM)return;
+  const ta=document.getElementById('code-ta');
+  CM=CodeMirror.fromTextArea(ta,{mode:'htmlmixed',theme:'dracula',lineNumbers:true,lineWrapping:true,tabSize:2,autofocus:true});
+  CM.setSize('100%','100%');
+  document.getElementById('code-wrap').style.height='100%';
+}
+function updateCM(){if(!CM)return;CM.setValue(genHTML());}
+
+// ============================================================
+// HTML GENERATION
+// ============================================================
+function genHTML(){
+  const body=S.components.map(c=>{const d=DEFS[c.type];return d?d.render(c.props):''}).join('\n');
+  return`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Website</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+    a{transition:opacity .2s}
+    @media(max-width:768px){
+      nav{flex-direction:column!important;gap:16px!important;padding:16px!important;height:auto!important}
+      nav div{flex-wrap:wrap;gap:12px!important}
+      h1{font-size:clamp(28px,8vw,48px)!important}
+      section,footer{padding:48px 20px!important}
+    }
+  </style>
+</head>
+<body>
+${body}
+</body>
+</html>`;
+}
+
+function downloadHTML(){
+  const html=genHTML();
+  const blob=new Blob([html],{type:'text/html'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download='index.html';a.click();
+  URL.revokeObjectURL(url);
+  toast('Downloaded index.html ✓');
+}
+
+// ============================================================
+// AI PROMPT
+// ============================================================
+const RULES=[
+  {kw:['navbar','nav','navigation','top bar','header menu'],type:'navbar'},
+  {kw:['hero','banner','landing','intro','welcome','jumbotron','above the fold'],type:'hero'},
+  {kw:['feature','benefit','why choose','what we offer','service'],type:'features'},
+  {kw:['pricing','price','plan','subscription','tier'],type:'pricing'},
+  {kw:['testimonial','review','feedback','what people','customer say'],type:'testimonials'},
+  {kw:['stat','number','metric','achievement','counter'],type:'stats'},
+  {kw:['cta','call to action','get started','sign up','join'],type:'cta'},
+  {kw:['contact','form','get in touch','reach out'],type:'contact'},
+  {kw:['footer','bottom','copyright'],type:'footer'},
+  {kw:['heading','title','h1','h2','h3'],type:'heading'},
+  {kw:['paragraph','text','body text','description','content'],type:'paragraph'},
+  {kw:['button','btn','link'],type:'button'},
+  {kw:['image','photo','picture','img'],type:'image'},
+  {kw:['divider','separator','line','hr'],type:'divider'},
+  {kw:['space','spacer','gap'],type:'spacer'},
+];
+
+const PRESETS={
+  'full|landing|saas|startup':['navbar','hero','stats','features','pricing','testimonials','cta','footer'],
+  'portfolio|personal site':['navbar','hero','features','testimonials','cta','footer'],
+  'blog':['navbar','hero','features','footer'],
+  'business':['navbar','hero','features','stats','pricing','contact','footer'],
+  'minimal':['navbar','hero','cta','footer'],
+};
+
+function processPrompt(){
+  const inp=document.getElementById('ai-input');
+  const p=inp.value.toLowerCase().trim();
+  if(!p)return;
+  inp.value='';
+
+  // Check presets
+  for(const[keys,types] of Object.entries(PRESETS)){
+    if(keys.split('|').some(k=>p.includes(k))){
+      S.components=[];S.selectedId=null;
+      types.forEach(t=>addComp(t));
+      toast(`Built ${types.length}-section website ✓`);return;
+    }
+  }
+
+  // Find matching block
+  let matched=false;
+  for(const rule of RULES){
+    if(rule.kw.some(k=>p.includes(k))){
+      addComp(rule.type);
+      const c=S.components[S.components.length-1];
+      // Color mods
+      if(/dark|black|night/.test(p)){c.props.bgColor='#0f172a';if('textColor'in c.props)c.props.textColor='#ffffff';}
+      else if(/white|light|clean/.test(p)){c.props.bgColor='#ffffff';if('textColor'in c.props)c.props.textColor='#111827';}
+      else if(/purple|violet/.test(p)){c.props.bgColor='#4c1d95';if('textColor'in c.props)c.props.textColor='#ffffff';}
+      else if(/blue|navy/.test(p)){c.props.bgColor='#1e3a8a';if('textColor'in c.props)c.props.textColor='#ffffff';}
+      else if(/green|emerald/.test(p)){c.props.bgColor='#064e3b';if('textColor'in c.props)c.props.textColor='#ffffff';}
+      else if(/red|crimson/.test(p)){c.props.bgColor='#7f1d1d';if('textColor'in c.props)c.props.textColor='#ffffff';}
+      else if(/orange|amber/.test(p)){c.props.bgColor='#78350f';if('textColor'in c.props)c.props.textColor='#ffffff';}
+      if('accentColor'in c.props){
+        if(/green/.test(p))c.props.accentColor='#10b981';
+        else if(/red/.test(p))c.props.accentColor='#ef4444';
+        else if(/orange/.test(p))c.props.accentColor='#f59e0b';
+        else if(/blue/.test(p))c.props.accentColor='#3b82f6';
+        else if(/purple/.test(p))c.props.accentColor='#8b5cf6';
+      }
+      render();toast(`Added ${DEFS[rule.type].name} ✓`);matched=true;break;
+    }
+  }
+
+  if(!matched){
+    const promptWrap=document.getElementById('prompt-wrap');
+    promptWrap.style.borderColor='#ef4444';
+    inp.placeholder=`No match for "${p}" — try: hero, navbar, features, pricing, cta, footer...`;
+    setTimeout(()=>{promptWrap.style.borderColor='#222244';inp.placeholder='Try: "add a dark hero" · "pricing section" · "full landing page" · "portfolio site"';},3000);
+  }
+}
+
+// ============================================================
+// UTILS
+// ============================================================
+function esc(s){return s.replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function escH(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.classList.add('show');
+  clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+// ============================================================
+// KEYBOARD SHORTCUTS
+// ============================================================
+document.addEventListener('keydown',e=>{
+  const tag=document.activeElement.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA')return;
+  if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key==='z'){e.preventDefault();undo();}
+  if((e.metaKey||e.ctrlKey)&&(e.key==='y'||(e.key==='z'&&e.shiftKey))){e.preventDefault();redo();}
+  if((e.key==='Delete'||e.key==='Backspace')&&S.selectedId){removeComp(S.selectedId);}
+  if(e.key==='Escape'){S.selectedId=null;document.querySelectorAll('.comp-wrap').forEach(el=>el.classList.remove('selected'));renderProps();}
+  if((e.metaKey||e.ctrlKey)&&e.key==='d'&&S.selectedId){e.preventDefault();dupComp(S.selectedId);}
+});
+
+// ============================================================
+// INIT
+// ============================================================
+function init(){
+  setupSidebar();
+  pushHistory();syncUndoRedo();
+  // Start with a demo website
+  addComp('navbar');addComp('hero');addComp('features');
+  S.selectedId=null;render();
+  toast('WebCraft loaded — drag blocks or type a prompt!');
+}
+init();
+</script>
+</body>
+</html>
